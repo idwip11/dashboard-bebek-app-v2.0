@@ -1,7 +1,68 @@
 import React, { useState, useEffect } from 'react';
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { TrendingUp, TrendingDown, AlertTriangle, AlertCircle, Calendar, Package, Download, Bell, Target, ChevronDown, CheckCircle } from 'lucide-react';
+import { TrendingUp, TrendingDown, AlertTriangle, AlertCircle, Calendar, Package, Download, Bell, Target, ChevronDown, CheckCircle, Info } from 'lucide-react';
 import { batchAPI, recordAPI, analyticsAPI, settingsAPI } from './services/api';
+
+// --- UI COMPONENTS ---
+const KPICard = ({ title, value, subtitle, icon: Icon, trend, alert, info }) => (
+  <div className="group relative bg-white rounded-lg p-6 border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+    <div className="flex justify-between items-start mb-4">
+      <div>
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-medium text-gray-500">{title}</p>
+          {info && (
+            <div className="relative group/info">
+              <Info className="w-4 h-4 text-gray-400 cursor-help" />
+              <div className="absolute z-50 left-0 bottom-full mb-2 w-64 p-3 bg-gray-900 text-white text-xs rounded-lg opacity-0 invisible group-hover/info:opacity-100 group-hover/info:visible transition-all duration-200 pointer-events-none shadow-xl">
+                {info}
+                <div className="absolute left-1.5 top-full w-2 h-2 bg-gray-900 rotate-45"></div>
+              </div>
+            </div>
+          )}
+        </div>
+        <h3 className="text-2xl font-bold text-gray-900 mt-1">{value}</h3>
+      </div>
+      <div className={`p-2 rounded-lg ${alert ? 'bg-red-50' : 'bg-blue-50'}`}>
+        <Icon className={`w-5 h-5 ${alert ? 'text-red-500' : 'text-blue-500'}`} />
+      </div>
+    </div>
+    <div className="flex items-center justify-between">
+      <p className="text-sm text-gray-500">{subtitle}</p>
+      {trend && (
+        <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex items-center ${
+          trend > 0 ? (title.includes('Mortalitas') || title.includes('FCR') ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600') 
+          : (title.includes('Mortalitas') || title.includes('FCR') ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600')
+        }`}>
+          {trend > 0 ? '↑' : '↓'} {Math.abs(trend)}% vs bulan lalu
+        </span>
+      )}
+    </div>
+  </div>
+);
+
+const SectionHeader = ({ title }) => (
+  <div className="mb-6">
+    <h2 className="text-xl font-bold text-gray-900">{title}</h2>
+  </div>
+);
+
+const InputField = ({ label, name, type = "text", value, onChange, placeholder, ...props }) => (
+  <div className="space-y-1.5">
+    <label className="block text-sm font-medium text-gray-700">{label}</label>
+    <div className="relative">
+      <input
+        type={type}
+        name={name}
+        value={value}
+        onChange={onChange}
+        className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-gray-900 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all placeholder:text-gray-400"
+        placeholder={placeholder}
+        {...props}
+      />
+      {name === 'date' && <Calendar className="absolute right-3 top-2.5 w-5 h-5 text-gray-400 pointer-events-none" />}
+    </div>
+  </div>
+);
 
 const DuckFarmDashboard = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -48,6 +109,13 @@ const DuckFarmDashboard = () => {
     expenses: 0,
     revenue: 0,
     notes: ''
+  });
+
+  // New State for Production Graph Filter
+  const [productionFilter, setProductionFilter] = useState({
+    mode: 'monthly', // 'monthly' | 'daily'
+    startDate: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0], // Default last 30 days
+    endDate: new Date().toISOString().split('T')[0]
   });
 
   // Fetch all data from backend on component mount
@@ -199,6 +267,33 @@ const DuckFarmDashboard = () => {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
+  // Save WhatsApp Number
+  const handleSaveWhatsapp = async () => {
+    try {
+      await settingsAPI.update('whatsapp_number', whatsappNumber);
+      alert('✅ Nomor WhatsApp berhasil disimpan!');
+    } catch (error) {
+      console.error('Error saving whatsapp:', error);
+      alert('❌ Gagal menyimpan nomor WhatsApp');
+    }
+  };
+
+  // Save Alert Thresholds
+  const handleSaveSettings = async () => {
+    try {
+      await Promise.all([
+        settingsAPI.update('mortality_threshold', alertSettings.mortalityThreshold),
+        settingsAPI.update('fcr_threshold', alertSettings.fcrThreshold),
+        settingsAPI.update('hdp_threshold', alertSettings.hdpThreshold),
+        settingsAPI.update('stock_threshold', alertSettings.stockThreshold)
+      ]);
+      alert('✅ Konfigurasi threshold berhasil disimpan!');
+    } catch (error) {
+      console.error('Error saving settings:', error);
+      alert('❌ Gagal menyimpan konfigurasi');
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     
@@ -268,54 +363,9 @@ const DuckFarmDashboard = () => {
 
   // --- UI COMPONENTS ---
 
-  const KPICard = ({ title, value, subtitle, icon: Icon, trend, alert }) => (
-    <div className="bg-white rounded-lg p-6 border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-      <div className="flex justify-between items-start mb-4">
-        <div>
-          <p className="text-sm font-medium text-gray-500">{title}</p>
-          <h3 className="text-2xl font-bold text-gray-900 mt-1">{value}</h3>
-        </div>
-        <div className={`p-2 rounded-lg ${alert ? 'bg-red-50' : 'bg-blue-50'}`}>
-          <Icon className={`w-5 h-5 ${alert ? 'text-red-500' : 'text-blue-500'}`} />
-        </div>
-      </div>
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-500">{subtitle}</p>
-        {trend && (
-          <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex items-center ${
-            trend > 0 ? (title.includes('Mortalitas') || title.includes('FCR') ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600') 
-            : (title.includes('Mortalitas') || title.includes('FCR') ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600')
-          }`}>
-            {trend > 0 ? '↑' : '↓'} {Math.abs(trend)}% vs bulan lalu
-          </span>
-        )}
-      </div>
-    </div>
-  );
+  // --- UI COMPONENTS ---
 
-  const SectionHeader = ({ title }) => (
-    <div className="mb-6">
-      <h2 className="text-xl font-bold text-gray-900">{title}</h2>
-    </div>
-  );
 
-  const InputField = ({ label, name, type = "text", value, onChange, placeholder, ...props }) => (
-    <div className="space-y-1.5">
-      <label className="block text-sm font-medium text-gray-700">{label}</label>
-      <div className="relative">
-        <input
-          type={type}
-          name={name}
-          value={value}
-          onChange={onChange}
-          className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-gray-900 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all placeholder:text-gray-400"
-          placeholder={placeholder}
-          {...props}
-        />
-        {name === 'date' && <Calendar className="absolute right-3 top-2.5 w-5 h-5 text-gray-400 pointer-events-none" />}
-      </div>
-    </div>
-  );
 
   return (
     <div className="min-h-screen bg-gray-50 font-sans">
@@ -418,8 +468,22 @@ const DuckFarmDashboard = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
               <KPICard title="Total Populasi" value={kpis.totalPopulation?.toLocaleString()} subtitle="Ekor" icon={Target} />
               <KPICard title="Mortalitas (30 hari)" value={`${kpis.avgMortality}%`} subtitle="Rata-rata harian" icon={AlertTriangle} alert={parseFloat(kpis.avgMortality) > 1.5} trend={-12} />
-              <KPICard title="FCR (30 hari)" value={kpis.avgFCR} subtitle="Feed Conversion Ratio" icon={Package} trend={-5} />
-              <KPICard title="HDP (30 hari)" value={`${kpis.avgHDP}%`} subtitle="Hen Day Production" icon={TrendingUp} trend={3} />
+              <KPICard 
+                title="FCR (30 hari)" 
+                value={kpis.avgFCR} 
+                subtitle="Feed Conversion Ratio" 
+                icon={Package} 
+                trend={-5}
+                info="Feed Conversion Ratio: Angka efisiensi pakan. Menunjukkan berapa kg pakan yang dibutuhkan untuk menghasilkan 1 kg daging/telur. Semakin rendah semakin bagus."
+              />
+              <KPICard 
+                title="HDP (30 hari)" 
+                value={`${kpis.avgHDP}%`} 
+                subtitle="Hen Day Production" 
+                icon={TrendingUp} 
+                trend={3} 
+                info="Hen Day Production: Persentase produktivitas ayam bertelur per hari dibandingkan dengan total populasi ayam yang ada."
+              />
               <KPICard title="Biaya Produksi" value={`Rp ${parseInt(costPerDuckData.costPerDuck).toLocaleString()}`} subtitle="Per bebek per hari" icon={Package} trend={costPerDuckData.trend} />
             </div>
 
@@ -481,24 +545,104 @@ const DuckFarmDashboard = () => {
               </div>
             </div>
 
-            {/* Monthly Egg Production Trend - New Chart */}
+            {/* Production Trend Chart - With Custom Mode */}
             <div className="bg-white rounded-lg p-6 border border-gray-100 shadow-sm">
-              <h3 className="text-lg font-bold text-gray-900 mb-6">Trend Produksi Telur Bulanan (6 Bulan Terakhir)</h3>
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                <div>
+                   <h3 className="text-lg font-bold text-gray-900">Trend Produksi Telur</h3>
+                   <p className="text-sm text-gray-500">Monitoring produktivitas harian dan bulanan</p>
+                </div>
+                
+                {/* Mode Toggle Controls */}
+                <div className="flex flex-col sm:flex-row items-end sm:items-center gap-3">
+                  <div className="flex bg-gray-100 p-1 rounded-lg">
+                    <button 
+                      onClick={() => setProductionFilter({ ...productionFilter, mode: 'monthly' })}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${productionFilter.mode === 'monthly' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                    >
+                      Bulanan
+                    </button>
+                    <button 
+                      onClick={() => setProductionFilter({ ...productionFilter, mode: 'daily' })}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${productionFilter.mode === 'daily' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                    >
+                      Harian (Range)
+                    </button>
+                  </div>
+                  
+                  {productionFilter.mode === 'daily' && (
+                    <div className="flex items-center gap-2 animate-fade-in">
+                       <input 
+                         type="date" 
+                         value={productionFilter.startDate}
+                         onChange={(e) => setProductionFilter({ ...productionFilter, startDate: e.target.value })}
+                         className="px-2 py-1.5 bg-white border border-gray-200 rounded-md text-xs"
+                       />
+                       <span className="text-gray-400">-</span>
+                       <input 
+                         type="date" 
+                         value={productionFilter.endDate}
+                         onChange={(e) => setProductionFilter({ ...productionFilter, endDate: e.target.value })}
+                         className="px-2 py-1.5 bg-white border border-gray-200 rounded-md text-xs"
+                       />
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={monthlyEggData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} dy={10} />
-                  <YAxis tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} label={{ value: 'Total Telur (butir)', angle: -90, position: 'insideLeft', style: { fontSize: 12, fill: '#6b7280' } }} />
-                  <Tooltip 
-                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                    formatter={(value) => [`${value.toLocaleString()} butir`, 'Produksi Telur']}
-                  />
-                  <Bar dataKey="totalEggs" fill="#3b82f6" radius={[8, 8, 0, 0]} name="Total Produksi" />
-                </BarChart>
+                {productionFilter.mode === 'monthly' ? (
+                  <BarChart data={monthlyEggData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} dy={10} />
+                    <YAxis tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
+                    <Tooltip 
+                      contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                      formatter={(value) => [`${value.toLocaleString()} butir`, 'Produksi Telur']}
+                    />
+                    <Bar dataKey="totalEggs" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Total Produksi" />
+                  </BarChart>
+                ) : (
+                  <LineChart data={(() => {
+                    const start = new Date(productionFilter.startDate);
+                    start.setHours(0,0,0,0);
+                    const end = new Date(productionFilter.endDate);
+                    end.setHours(23,59,59,999);
+
+                    // 1. Filter by date range
+                    const filtered = dailyData.filter(d => {
+                       const date = new Date(d.recordDate);
+                       return date >= start && date <= end;
+                    });
+
+                    // 2. Aggregate by date (Sum egg production for same day)
+                    const grouped = filtered.reduce((acc, curr) => {
+                       // Use local date string to avoid timezone shifts
+                       const dateStr = new Date(curr.recordDate).toLocaleDateString('en-CA'); // YYYY-MM-DD format
+                       if (!acc[dateStr]) acc[dateStr] = 0;
+                       acc[dateStr] += curr.eggProduction;
+                       return acc;
+                    }, {});
+
+                    // 3. Convert back to array and sort
+                    return Object.entries(grouped)
+                      .map(([date, total]) => ({ date, eggProduction: total }))
+                      .sort((a, b) => new Date(a.date) - new Date(b.date));
+                  })()}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
+                    <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} dy={10} minTickGap={30} />
+                    <YAxis tick={{ fontSize: 12, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                    <Line type="monotone" dataKey="eggProduction" stroke="#3b82f6" strokeWidth={2} dot={true} activeDot={{ r: 6 }} name="Produksi Telur" />
+                  </LineChart>
+                )}
               </ResponsiveContainer>
+              
               <div className="mt-4 p-4 bg-blue-50 rounded-lg">
                 <p className="text-sm text-blue-900">
-                  <strong>📈 Insight:</strong> {monthlyEggData.length > 0 ? `Total produksi telur bulan ini mencapai ${monthlyEggData[monthlyEggData.length - 1]?.totalEggs.toLocaleString() || 0} butir.` : 'Data sedang dikumpulkan.'}
+                  {productionFilter.mode === 'monthly' 
+                     ? (monthlyEggData.length > 0 ? `📈 Insight: Total produksi telur bulan ini mencapai ${monthlyEggData[monthlyEggData.length - 1]?.totalEggs.toLocaleString() || 0} butir.` : 'Data sedang dikumpulkan.')
+                     : '📊 Menampilkan total produksi telur harian (termasuk semua kandang) sesuai rentang tanggal.'}
                 </p>
               </div>
             </div>
@@ -534,79 +678,123 @@ const DuckFarmDashboard = () => {
 
         {/* View: Input */}
         {activeTab === 'input' && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 max-w-3xl mx-auto">
-            <div className="p-6 border-b border-gray-100">
-               <h2 className="text-xl font-bold text-gray-900">Input Data Harian</h2>
-               <p className="text-sm text-gray-500 mt-1">Masukkan data produksi terbaru hari ini.</p>
+          <div className="space-y-8">
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 max-w-3xl mx-auto">
+              <div className="p-6 border-b border-gray-100">
+                <h2 className="text-xl font-bold text-gray-900">Input Data Harian</h2>
+                <p className="text-sm text-gray-500 mt-1">Masukkan data produksi terbaru hari ini.</p>
+              </div>
+              
+              <form onSubmit={handleSubmit} className="p-6 space-y-6">
+                <div className="space-y-6">
+                  {/* Group 1: Basics */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <InputField label="Tanggal" name="date" type="date" value={formData.date} onChange={handleInputChange} required />
+                      <div className="space-y-1.5">
+                        <label className="block text-sm font-medium text-gray-700">Kandang/Batch</label>
+                        <div className="relative">
+                          <select
+                            name="batchId"
+                            value={formData.batchId}
+                            onChange={handleInputChange}
+                            className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-gray-900 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent appearance-none"
+                          >
+                            {batchData.map(batch => (
+                              <option key={batch.id} value={batch.id}>{batch.name}</option>
+                            ))}
+                          </select>
+                          <ChevronDown className="absolute right-3 top-3 w-4 h-4 text-gray-400 pointer-events-none" />
+                        </div>
+                      </div>
+                  </div>
+
+                  <hr className="border-gray-100" />
+
+                  {/* Group 2: Production */}
+                  <h3 className="text-sm font-semibold text-gray-900">Data Produksi</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <InputField label="Mortalitas (ekor)" name="mortality" type="number" min="0" value={formData.mortality} onChange={handleInputChange} placeholder="0" />
+                      <InputField label="Konsumsi Pakan (kg)" name="feedConsumption" type="number" step="0.1" min="0" value={formData.feedConsumption} onChange={handleInputChange} placeholder="0.0" />
+                      <InputField label="Produksi Telur (butir)" name="eggProduction" type="number" min="0" value={formData.eggProduction} onChange={handleInputChange} placeholder="0" />
+                      <InputField label="Berat Telur Total (kg)" name="eggWeight" type="number" step="0.1" min="0" value={formData.eggWeight} onChange={handleInputChange} placeholder="0.0" />
+                      <InputField label="Telur Reject/Pecah (butir)" name="rejectedEggs" type="number" min="0" value={formData.rejectedEggs} onChange={handleInputChange} placeholder="0" />
+                      <InputField label="Berat Rata-rata Sampel (kg) - Pedaging" name="avgWeight" type="number" step="0.01" min="0" value={formData.avgWeight} onChange={handleInputChange} placeholder="0.00" />
+                  </div>
+
+                  <hr className="border-gray-100" />
+
+                  {/* Group 3: Finance */}
+                  <h3 className="text-sm font-semibold text-gray-900">Keuangan</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <InputField label="Pengeluaran (Rp)" name="expenses" type="number" min="0" value={formData.expenses} onChange={handleInputChange} placeholder="0" />
+                      <InputField label="Pendapatan (Rp)" name="revenue" type="number" min="0" value={formData.revenue} onChange={handleInputChange} placeholder="0" />
+                  </div>
+
+                  <div className="space-y-1.5">
+                      <label className="block text-sm font-medium text-gray-700">Catatan Khusus</label>
+                      <textarea
+                        name="notes"
+                        value={formData.notes}
+                        onChange={handleInputChange}
+                        rows="3"
+                        className="w-full px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent placeholder:text-gray-400"
+                        placeholder="Contoh: Vaksinasi ND, cuaca hujan lebat, dll"
+                      ></textarea>
+                  </div>
+                </div>
+
+                <div className="pt-4 flex justify-end">
+                  <button
+                    type="submit"
+                    className="px-8 py-2.5 bg-blue-600 text-white font-medium text-sm rounded-lg hover:bg-blue-700 transition shadow-sm focus:ring-4 focus:ring-blue-100"
+                  >
+                    Simpan Data
+                  </button>
+                </div>
+              </form>
             </div>
             
-            <form onSubmit={handleSubmit} className="p-6 space-y-6">
-              <div className="space-y-6">
-                 {/* Group 1: Basics */}
-                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <InputField label="Tanggal" name="date" type="date" value={formData.date} onChange={handleInputChange} required />
-                    <div className="space-y-1.5">
-                      <label className="block text-sm font-medium text-gray-700">Kandang/Batch</label>
-                      <div className="relative">
-                         <select
-                           name="batchId"
-                           value={formData.batchId}
-                           onChange={handleInputChange}
-                           className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-gray-900 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent appearance-none"
-                         >
-                           {batchData.map(batch => (
-                             <option key={batch.id} value={batch.id}>{batch.name}</option>
-                           ))}
-                         </select>
-                         <ChevronDown className="absolute right-3 top-3 w-4 h-4 text-gray-400 pointer-events-none" />
-                      </div>
-                    </div>
-                 </div>
-
-                 <hr className="border-gray-100" />
-
-                 {/* Group 2: Production */}
-                 <h3 className="text-sm font-semibold text-gray-900">Data Produksi</h3>
-                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <InputField label="Mortalitas (ekor)" name="mortality" type="number" min="0" value={formData.mortality} onChange={handleInputChange} placeholder="0" />
-                    <InputField label="Konsumsi Pakan (kg)" name="feedConsumption" type="number" step="0.1" min="0" value={formData.feedConsumption} onChange={handleInputChange} placeholder="0.0" />
-                    <InputField label="Produksi Telur (butir)" name="eggProduction" type="number" min="0" value={formData.eggProduction} onChange={handleInputChange} placeholder="0" />
-                    <InputField label="Berat Telur Total (kg)" name="eggWeight" type="number" step="0.1" min="0" value={formData.eggWeight} onChange={handleInputChange} placeholder="0.0" />
-                    <InputField label="Telur Reject/Pecah (butir)" name="rejectedEggs" type="number" min="0" value={formData.rejectedEggs} onChange={handleInputChange} placeholder="0" />
-                    <InputField label="Berat Rata-rata Sampel (kg) - Pedaging" name="avgWeight" type="number" step="0.01" min="0" value={formData.avgWeight} onChange={handleInputChange} placeholder="0.00" />
-                 </div>
-
-                 <hr className="border-gray-100" />
-
-                 {/* Group 3: Finance */}
-                 <h3 className="text-sm font-semibold text-gray-900">Keuangan</h3>
-                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <InputField label="Pengeluaran (Rp)" name="expenses" type="number" min="0" value={formData.expenses} onChange={handleInputChange} placeholder="0" />
-                    <InputField label="Pendapatan (Rp)" name="revenue" type="number" min="0" value={formData.revenue} onChange={handleInputChange} placeholder="0" />
-                 </div>
-
-                 <div className="space-y-1.5">
-                    <label className="block text-sm font-medium text-gray-700">Catatan Khusus</label>
-                    <textarea
-                      name="notes"
-                      value={formData.notes}
-                      onChange={handleInputChange}
-                      rows="3"
-                      className="w-full px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent placeholder:text-gray-400"
-                      placeholder="Contoh: Vaksinasi ND, cuaca hujan lebat, dll"
-                    ></textarea>
-                 </div>
-              </div>
-
-              <div className="pt-4 flex justify-end">
-                <button
-                  type="submit"
-                  className="px-8 py-2.5 bg-blue-600 text-white font-medium text-sm rounded-lg hover:bg-blue-700 transition shadow-sm focus:ring-4 focus:ring-blue-100"
-                >
-                  Simpan Data
-                </button>
-              </div>
-            </form>
+            {/* Input History Table - New Feature */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 max-w-3xl mx-auto">
+                <div className="p-6 border-b border-gray-100">
+                  <h3 className="text-lg font-bold text-gray-900">Riwayat Input Data (Terbaru)</h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                      <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b border-gray-100">
+                        <tr>
+                            <th className="px-6 py-3 font-medium">Tanggal</th>
+                            <th className="px-6 py-3 font-medium">Kandang</th>
+                            <th className="px-6 py-3 font-medium">Telur</th>
+                            <th className="px-6 py-3 font-medium">Pakan</th>
+                            <th className="px-6 py-3 font-medium">FCR</th>
+                            <th className="px-6 py-3 font-medium">Mortalitas</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {dailyData.slice().reverse().slice(0, 10).map((row, idx) => (
+                            <tr key={idx} className="hover:bg-gray-50 transition-colors">
+                              <td className="px-6 py-4 text-gray-900 font-medium">{new Date(row.recordDate).toLocaleDateString('id-ID')}</td>
+                              <td className="px-6 py-4 text-gray-600">{batchData.find(b => b.id === row.batchId)?.name || 'Unknown'}</td>
+                              <td className="px-6 py-4 text-gray-600">{row.eggProduction}</td>
+                              <td className="px-6 py-4 text-gray-600">{row.feedConsumption} kg</td>
+                              <td className="px-6 py-4">
+                                  <span className={`px-2 py-1 rounded text-xs ${row.fcr > 2.5 ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}`}>
+                                    {row.fcr.toFixed(2)}
+                                  </span>
+                              </td>
+                              <td className="px-6 py-4 text-gray-600">{row.mortality} ekor</td>
+                            </tr>
+                        ))}
+                        {dailyData.length === 0 && (
+                            <tr>
+                              <td colSpan="6" className="px-6 py-8 text-center text-gray-400">Belum ada data history</td>
+                            </tr>
+                        )}
+                      </tbody>
+                  </table>
+                </div>
+            </div>
           </div>
         )}
 
